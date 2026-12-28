@@ -1,3 +1,6 @@
 .env
 docs
 CLAUDE.md
+xpenstrace.db
+.db
+__pycache__
