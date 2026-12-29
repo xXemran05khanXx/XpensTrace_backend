@@ -22,6 +22,8 @@ from .security import hash_password, hash_token, verify_password
 
 from .rates import get_rate
 
+from .helpers.limiter import check_rate, record_failure, clear_failures
+
 ORIGINS = os.getenv("FRONTEND_ORIGINS", "http://localhost:5500").split(",")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true") == "true"
 TTL = 8 * 60 * 60
@@ -117,10 +119,14 @@ def month_rows(db: Session, user: User, month: str):
 
 
 @app.post("/api/login")
-def login(body: Login, response: Response, db: Session = Depends(get_db)):
+def login(body: Login, request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    if check_rate(ip):
+        raise HTTPException(429, " Too many attempts. Try again later. ")
     user = db.scalar(select(User).where(User.identity == body.identity.strip()))
     valid = verify_password(body.password, user.password_hash if user else DUMMY_HASH)
     if not user or not valid:
+        record_failure(ip)
         raise HTTPException(401, "Incorrect username or password.")
     token = secrets.token_urlsafe(32)
     db.execute(delete(LoginSession).where(LoginSession.expires_at < time.time()))
@@ -129,6 +135,7 @@ def login(body: Login, response: Response, db: Session = Depends(get_db)):
     db.commit()
     response.set_cookie("session", token, max_age=TTL, httponly=True,
                         secure=COOKIE_SECURE, samesite="strict")
+    clear_failures(ip)
     return {"ok": True}
 
 
