@@ -10,6 +10,7 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
+from fastapi.exceptions import RequestValidationError
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -53,6 +54,9 @@ def setup():
 setup()
 app = FastAPI()
 
+@app.exception_handler(RequestValidationError)          
+def invalid_input(request: Request, error: RequestValidationError):
+    return JSONResponse({"detail": "Please check the fields."}, status_code=422)
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
@@ -99,7 +103,10 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     session = db.get(LoginSession, hash_token(token))
     if not session or session.expires_at < time.time():
         raise HTTPException(401, "Please sign in.")
-    return db.get(User, session.user_id)
+    user = db.get(User, session.user_id)
+    if not user:
+        raise HTTPException(401, "Please sign in.")
+    return user
 
 
 def to_json(t: Transaction) -> dict:
@@ -245,7 +252,7 @@ def stats(db: Session, user: User, month: str) -> dict:
     last = dt.date(year, number, calendar.monthrange(year, number)[1])
     balance = db.scalar(
         select(func.coalesce(func.sum(Transaction.amount_cents), 0))
-        .where(Transaction.user_id == user.id, Transaction.date <= last))
+        .where(Transaction.user_id == user.id, Transaction.date <= last)) or 0
     return {"balance": balance / 100, "income": income / 100,
             "expenses": expenses / 100,
             "savingsRate": (income - expenses) / income * 100 if income else 0}
