@@ -1,4 +1,4 @@
-from app.helpers.limiter import check_rate, record_failure, clear_failures
+from app.helpers.limiter import check_rate, record_failure, clear_failures, try_attempt
 
 # 4 failures: allowed
 for i in range(4):
@@ -22,5 +22,8 @@ clear_failures("c")
 assert not check_rate("c", now=1)
 
 clear_failures("never-seen")
+
+assert all(try_attempt("d", now=0) for i in range(5))   # 5 allowed
+assert not try_attempt("d", now=1)                      # 6th refused
 
 print("All limiter tests passed")
