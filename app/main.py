@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints, model_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, inspect, text
 from sqlalchemy.orm import Session
 
 from .database import Base, LoginSession, Transaction, User, engine, Budget, get_db
@@ -41,6 +41,10 @@ def setup():
     Base.metadata.create_all(engine)
     identity = os.environ["ADMIN_IDENTITY"].strip()
     password = os.environ["ADMIN_PASSWORD"]
+    columns = [c["name"] for c in inspect(engine).get_columns("users")]
+    if "currency" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE users ADD COLUMN currency VARCHAR NOT NULL DEFAULT 'INR'"))
     with Session(engine) as db:
         user = db.scalar(select(User).where(User.identity == identity))
         if not user:
@@ -158,7 +162,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
 @app.get("/api/me")
 def me(user: User = Depends(current_user)):
-    return {"user": user.identity}
+    return {"user": user.identity, "currency": user.currency}
 
 
 @app.get("/api/currency/{code}")

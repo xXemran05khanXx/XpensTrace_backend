@@ -17,6 +17,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     identity: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
+    currency: Mapped[str] = mapped_column(default="INR")
 
 
 class LoginSession(Base):
