@@ -24,6 +24,7 @@ from .security import hash_password, hash_token, verify_password
 from .rates import get_rate
 
 from .helpers.limiter import try_attempt, clear_failures
+from .helpers.convert import convert
 
 ORIGINS = os.getenv("FRONTEND_ORIGINS", "http://localhost:5500").split(",")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true") == "true"
@@ -325,7 +326,37 @@ def set_budget(category: str, body: BudgetLimit,
     db.commit()
     return {"ok": True}
 
+class CurrencyChange(BaseModel):
+    currency: str
 
+@app.put("/api/settings/currency")
+def change_currency(body: CurrencyChange, user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    
+    # 1. same currency as user.currency? return {"currency": ...} without changes
+    if body.currency == user.currency:
+        return {"currency":body.currency}
+    
+    # 2. old = get_rate(user.currency)["rate"], and the same for the new one
+    new = get_rate(body.currency)["rate"]
+    old = get_rate(user.currency)["rate"]
+    
+    # 3. for each of THIS user's transactions:
+    #        t.amount_cents = convert(...)
+    transactions = db.scalars(select(Transaction).where(Transaction.user_id == user.id))
+    for t in transactions:
+        t.amount_cents = convert(t.amount_cents, old, new, body.currency)
+    
+                                                       
+    # 4. set user.currency to the new one
+    user.currency = body.currency
+    
+    # 5. db.commit()   <- once, after the loop
+    db.commit()
+    
+    # 6. return {"currency": ...}
+    return {"currency": body.currency}
+    
 @app.delete("/api/budgets")
 def reset_budgets(user: User = Depends(current_user), db: Session = Depends(get_db)):
     db.execute(delete(Budget).where(Budget.user_id == user.id))
