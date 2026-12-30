@@ -294,8 +294,8 @@ def categories(month: Month, user: User = Depends(current_user),
     return [{"category": c, "amount": cents / 100} for c, cents in ordered]
 
 
-DEFAULT_LIMITS = {"Food & Snacks": 600, "Transport": 300, "Bills": 900,
-                  "Selfcare": 150, "Family": 400, "Money Transfer": 200, "Other": 200}
+DEFAULT_LIMITS = {"Food & Snacks": 6000, "Transport": 3000, "Bills": 9000,
+                  "Selfcare": 1500, "Family": 4000, "Money Transfer": 2000, "Other": 2000}
 
 
 class BudgetLimit(BaseModel):
@@ -311,7 +311,11 @@ def list_budgets(month: Month, user: User = Depends(current_user),
     for t in month_rows(db, user, month):
         if t.amount_cents < 0:
             spent[t.category] = spent.get(t.category, 0) - t.amount_cents
-    return [{"category": c, "limit": saved.get(c, default * 100) / 100,
+    
+    inr_rate = get_rate("INR")["rate"]
+    user_rate = get_rate(user.currency)["rate"]
+    
+    return [{"category": c, "limit": saved.get(c, convert(default * 100 , inr_rate, user_rate, user.currency)) / 100,
              "spent": spent.get(c, 0) / 100}
             for c, default in DEFAULT_LIMITS.items()]
 
@@ -347,7 +351,10 @@ def change_currency(body: CurrencyChange, user: User = Depends(current_user),
     for t in transactions:
         t.amount_cents = convert(t.amount_cents, old, new, body.currency)
     
-                                                       
+    budgets = db.scalars(select(Budget).where(Budget.user_id == user.id))
+    for b in budgets:
+        b.limit_cents = convert(b.limit_cents, old, new, body.currency)           
+                                     
     # 4. set user.currency to the new one
     user.currency = body.currency
     
