@@ -178,9 +178,9 @@ def months(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 @app.get("/api/transactions/export")
-def export(month: Month, currency: str = "USD",
+def export(month: Month,
            user: User = Depends(current_user), db: Session = Depends(get_db)):
-    rate = Decimal(str(get_rate(currency)["rate"]))
+   
 
 
     def safe(text: str) -> str:
@@ -188,10 +188,9 @@ def export(month: Month, currency: str = "USD",
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["date", "description", "category", f"amount ({currency})"])
+    writer.writerow(["date", "description", "category", f"amount ({user.currency})"])
     for t in month_rows(db, user, month):
-        amount = (Decimal(t.amount_cents) / 100 * rate).quantize(
-            Decimal("0.01"), ROUND_HALF_UP)
+        amount = t.amount_cents / 100
         writer.writerow([t.date.isoformat(), safe(t.description), safe(t.category),
                          f"{amount:.2f}"])
     headers = {"Content-Disposition": f'attachment; filename="transactions-{month}.csv"'}
